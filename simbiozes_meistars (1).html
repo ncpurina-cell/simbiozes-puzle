@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simbiozes meistars</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Roboto,Arial;line-height:1.4;margin:0;padding:20px;background:#f6fbf8;color:#073b3a}
+  h1{font-size:1.8rem;margin:0 0 8px}
+  .intro{background:#e8f6f1;padding:12px;border-radius:8px;margin-bottom:14px}
+  .game{display:flex;gap:20px;flex-wrap:wrap}
+  .panel{background:white;border-radius:8px;padding:12px;box-shadow:0 2px 6px rgba(0,0,0,.06);flex:1;min-width:260px}
+  .cards{display:grid;grid-template-columns:1fr;gap:8px}
+  .card{background:#fff7; padding:10px;border-radius:6px;border:1px solid #e6f0ed;cursor:grab}
+  .card.dragging{opacity:.5;transform:scale(.98)}
+  .dropzone{min-height:60px;padding:10px;border-radius:6px;border:2px dashed #cfe9df;background:#fbfffe;display:flex;align-items:center;justify-content:center;text-align:center}
+  .dropzone.over{background:#def3ea;border-color:#5fbf9b}
+  .small{font-size:.9rem;color:#0b574a}
+  button{background:#0b7f6a;color:white;border:none;padding:10px 14px;border-radius:6px;cursor:pointer}
+  .result{margin-top:12px;padding:10px;border-radius:6px;background:#e7fff5;color:#064d3f}
+  footer{margin-top:18px;font-size:.85rem;color:#0b574a}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .badge{background:#0b7f6a;color:white;padding:6px 10px;border-radius:20px;font-weight:600}
+  .evaluation{margin-top:14px;padding:12px;border-radius:8px;background:#dff9f3;color:#063d31;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Simbiozes meistars</h1>
+<div class="intro">
+  <div class="small">Mērķis: savieno uzņēmumu ar to, kas var izmantot tā ražošanas atlikumus. Pareizs savienojums veicina industriālo simbiozi — mazāk atkritumu, zemākas izmaksas un draudzīgākas emisijas.</div>
+</div>
+
+<div class="game">
+  <div class="panel" id="left">
+    <h2>Uzņēmumi un to ražošanas atlikumi</h2>
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Potenciālie izmantošanas veidi</h2>
+    <div class="row" style="margin-bottom:8px;">
+      <div style="flex:1"><div class="small">Ievelciet te uzņēmumu ražošanas atlikumus</div></div>
+      <div><span class="badge" id="score">0</span></div>
+    </div>
+    <div style="display:grid;gap:10px">
+      <div class="dropzone" data-id="biogas"><strong>Biogāzes stacija</strong><br><small class="small">organiskie / pārtikas atkritumi → gāze/enerģija</small></div>
+      <div class="dropzone" data-id="animalfeed"><strong>Lopbarība</strong><br><small class="small">proteīniem un olbaltumvielām bagāti atlikumi → dzīvnieku barība</small></div>
+      <div class="dropzone" data-id="energy"><strong>Enerģijas ražošana</strong><br><small class="small">koksnes skaidas, biomasa → siltums/elektrība</small></div>
+      <div class="dropzone" data-id="recycle"><strong>Pārstrāde/Kompostēšana</strong><br><small class="small">pārstrādei derīgi materiāli/organiskie atkritumi → otrreizējās izejvielas/augsnes bagātinātājs</small></div>
+    </div>
+
+    <div class="result" id="explain" style="display:none"></div>
+    <div class="evaluation" id="evaluation" style="display:none"></div>
+    <div style="margin-top:12px" class="row">
+      <button id="reset">Restartēt</button>
+    </div>
+  </div>
+</div>
+
+<footer>Laiks: <span id="time">—</span> • Spēles jēga: mācīties, kā resursi var atrast jaunu dzīvi citur. #SimbiozesMeistars</footer>
+
+<script>
+const items = [
+  {id:'brew', label:'Alus darītava', info:'drabiņas, olbaltumvielas, raugs', target:'animalfeed', explain:'Alus darītavas drabiņas, bagātas ar proteīniem, izmanto lopbarībā vai biogāzē.'},
+  {id:'saw', label:'Kokapstrāde', info:'Koksnes skaidas / šķeldas', target:'energy', explain:'Koksnes skaidas var izmantot enerģijas ražošanā (granulas, dedzināšana) vai kā biomasu.'},
+  {id:'shop', label:'Pārtikas veikals', info:'pārtikas atkritumi', target:'biogas', explain:'Pārtikas atkritumus var novirzīt uz biogāzes stacijām, kur tie ražo enerģiju un mēslojumu.'},
+  {id:'bakery', label:'Maizes ceptuve', info:'Pārpalikumi un atlikumi', target:'animalfeed', explain:'Cepšanas pārpalikumus var izmantot dzīvnieku barībā vai biogāzē.'},
+  {id:'woodpack', label:'Iepakojumu ražotājs', info:'Papīrs/kartons', target:'recycle', explain:'Papīra un kartona atkritumi var tikt pārstrādāti otrreizējā rūpniecībā.'},
+  {id:'hort', label:'Dārzkopība / šķirošana', info:'dārza atkritumi', target:'recycle', explain:'Dārza atkritumi ir lieliski kompostēšanai un augsnes bagātināšanai.'}
+];
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const cardsEl=document.getElementById('cards');let score=0;
+function renderCards(){cardsEl.innerHTML='';shuffle([...items]).forEach(it=>{const d=document.createElement('div');d.className='card';d.draggable=true;d.id='card-'+it.id;d.dataset.target=it.target;d.innerHTML=`<strong>${it.label}</strong><div class="small">${it.info}</div>`;cardsEl.appendChild(d);});}
+renderCards();document.getElementById('time').textContent=new Date().toLocaleString();
+
+let dragged=null;
+cardsEl.addEventListener('dragstart',e=>{const el=e.target.closest('.card');if(!el)return;dragged=el;el.classList.add('dragging');e.dataTransfer.setData('text/plain',el.id);});
+cardsEl.addEventListener('dragend',e=>{if(dragged)dragged.classList.remove('dragging');dragged=null;});
+
+document.querySelectorAll('.dropzone').forEach(dz=>{
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+  dz.addEventListener('drop',e=>{
+    e.preventDefault();dz.classList.remove('over');
+    const id=e.dataTransfer.getData('text/plain');const card=document.getElementById(id);if(!card)return;
+    const cardTarget=card.dataset.target;const dzTarget=dz.dataset.id;
+    showExplain(card,cardTarget===dzTarget);
+    if(cardTarget===dzTarget){score+=10;document.getElementById('score').textContent=score;card.style.opacity='.4';card.draggable=false;}
+    else{score=Math.max(0,score-5);document.getElementById('score').textContent=score;}
+    evaluateGame();
+  });
+});
+
+function showExplain(card,ok){
+  const explain=document.getElementById('explain');explain.style.display='block';
+  const item=items.find(i=>card.id.includes(i.id));
+  explain.innerHTML=ok?`<strong>Pareizi!</strong> ${item.explain} <div class="small">Punkti +10</div>`:`<strong>Nav labākais variants.</strong> ${item.explain} <div class="small">Punkti −5</div>`;
+}
+
+function evaluateGame(){
+  const evaluation=document.getElementById('evaluation');
+  if(document.querySelectorAll('.card[draggable=true]').length===0){
+    evaluation.style.display='block';
+    if(score>=50){evaluation.textContent='Tu esi izcils Simbiozes meistars!';}
+    else if(score>=40){evaluation.textContent='Ļoti labs rezultāts — tu jau domā kā aprites ekonomikas eksperts.';}
+    else if(score>=30){evaluation.textContent='Labs sākums, bet vēl ir iespējas uzlaboties.';}
+    else{evaluation.textContent='Nepārdzīvo! Pamēģini vēlreiz un kļūsti par Simbiozes meistaru.';}
+  }
+}
+
+document.getElementById('reset').addEventListener('click',()=>{score=0;document.getElementById('score').textContent=score;renderCards();document.getElementById('explain').style.display='none';document.getElementById('evaluation').style.display='none';});
+</script>
+</body>
+</html>
